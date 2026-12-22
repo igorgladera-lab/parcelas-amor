@@ -723,6 +723,30 @@
   const hojeISO = () => new Date().toISOString();
   const uid = (p) => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
+  const getParcelasRestantesAposMesAtual = (compra, dataRef = new Date()) => {
+    const total = parseInt(compra.totalParcelas, 10) || 0;
+    const pagasManual = parseInt(compra.parcelasPagas, 10) || 0;
+    if (total <= 0) return 0;
+
+    const anoRef = dataRef.getFullYear();
+    const mesRef = dataRef.getMonth() + 1; // 1..12
+    const idxRef = anoRef * 12 + mesRef;
+
+    let m = parseInt(compra.mesInicio, 10) || 1;
+    let a = parseInt(compra.anoInicio, 10) || anoRef;
+    let restantesAposAtual = 0;
+
+    for (let i = 1; i <= total; i++) {
+      const idxParcela = a * 12 + m;
+      if (i > pagasManual && idxParcela > idxRef) {
+        restantesAposAtual++;
+      }
+      m++;
+      if (m > 12) { m = 1; a++; }
+    }
+    return restantesAposAtual;
+  };
+
   const getMesNome = (m) => {
     const meses = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
     return meses[parseInt(m, 10) - 1];
@@ -1462,10 +1486,14 @@
       return;
     }
 
+    const agora = new Date();
     compras.forEach(c => {
       const div = document.createElement('div');
       div.className = 'compra-item';
-      const restantes = c.totalParcelas - c.parcelasPagas;
+      const restantesFuturas = getParcelasRestantesAposMesAtual(c, agora);
+      const pagasEfetivas = Math.max(0, c.totalParcelas - restantesFuturas);
+      const proxIdx = Math.min(c.totalParcelas, pagasEfetivas + 1);
+      const proxVal = restantesFuturas > 0 ? obterValorParcelaEfetivo(c, proxIdx) : 0;
       
       div.innerHTML = `
         <div class="compra-item-header">
@@ -1473,8 +1501,8 @@
           <span>${fmtBRL.format(c.valorTotal)}</span>
         </div>
         <div class="compra-item-info">
-          Início: ${getMesNome(c.mesInicio)}/${c.anoInicio} • Parcela: ${fmtBRL.format(restantes > 0 ? obterValorParcelaEfetivo(c, c.parcelasPagas + 1) : c.valorParcela)}<br>
-          Progresso: ${c.parcelasPagas}/${c.totalParcelas} (Restam ${restantes})
+          Início: ${getMesNome(c.mesInicio)}/${c.anoInicio} • Parcela: ${fmtBRL.format(restantesFuturas > 0 ? proxVal : c.valorParcela)}<br>
+          Progresso: ${pagasEfetivas}/${c.totalParcelas} (Restam ${restantesFuturas} após mês atual)
         </div>
         <div class="compra-acoes">
           <button class="btn-acao editar" data-id="${c.id}" data-acao="editar">✏️ Editar</button>
